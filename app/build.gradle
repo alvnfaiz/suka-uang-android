@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def apiBaseUrl = providers.environmentVariable('SUKA_UANG_API_URL')
+    .map { it.trim().replaceAll('/+$', '') }
+    .orElse('')
+
+tasks.register('validateApiBaseUrl') {
+    doLast {
+        String endpoint = apiBaseUrl.get()
+        def uri = new URI(endpoint)
+        if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment) {
+            throw new GradleException('Set SUKA_UANG_API_URL to an HTTPS API base URL before building.')
+        }
+    }
+}
+
+android {
+    namespace 'id.biz.afz.tabungan'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'id.biz.afz.tabungan'
+        minSdk 26
+        targetSdk 34
+        versionCode 17
+        versionName '1.16'
+        buildConfigField 'String', 'API_BASE_URL', groovy.json.JsonOutput.toJson(apiBaseUrl.get())
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'validateApiBaseUrl'
+}
