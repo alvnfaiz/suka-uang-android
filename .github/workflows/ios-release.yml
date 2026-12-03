@@ -39,7 +39,6 @@ jobs:
 
   build:
     needs: prepare
-    environment: testflight
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -55,16 +54,25 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
-      - name: Sign and upload the iPhone build to TestFlight
-        env:
-          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
-          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
-          IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
-          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-        run: bash scripts/testflight.sh
+      - name: Build and package unsigned iPhone IPA
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          app=build/ios/iphoneos/Runner.app
+          test -x "$app/Runner"
+          xcrun lipo -verify_arch arm64 "$app/Runner"
+          xcrun vtool -show-build "$app/Runner" | grep -E '^[[:space:]]*platform[[:space:]]+IOS$'
+          mkdir Payload
+          ditto "$app" Payload/Runner.app
+          ditto -c -k --keepParent Payload SukaUang.ipa
+          unzip -tq SukaUang.ipa
+          shasum -a 256 SukaUang.ipa > SukaUang.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SukaUang-iPhone-IPA
+          path: |
+            SukaUang.ipa
+            SukaUang.ipa.sha256
+          if-no-files-found: error
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
@@ -73,6 +81,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SukaUang-iPhone-IPA
       - name: Publish Android and iOS together
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,10 +93,12 @@ jobs:
         run: |
           gh release download "$TAG" --pattern 'SukaUang-Android.apk*'
           sha256sum -c SukaUang-Android.apk.sha256
+          sha256sum -c SukaUang.ipa.sha256
           gh release view "$TAG" --json isDraft,targetCommitish |
             jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release upload "$TAG" SukaUang.ipa SukaUang.ipa.sha256 --clobber
           gh release view "$TAG" --json body --jq .body > release-notes.md
-          printf '\n- iOS: Build iPhone diunggah ke TestFlight. Penguji memasangnya melalui undangan TestFlight setelah pemrosesan Apple.\n- Commit iOS: `%s`\n- [GitHub Actions](%s/%s/actions/runs/%s)\n' \
+          printf '\n- iOS: Unduh `SukaUang.ipa` dan tanda tangani dengan Apple Account melalui Sideloadly atau AltStore Classic sebelum memasangnya di iPhone.\n- Commit iOS: `%s`\n- [GitHub Actions](%s/%s/actions/runs/%s)\n' \
             "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
-          gh release edit "$TAG" --target "$GITHUB_SHA" --title "Suka Uang $VERSION (Android dan iOS TestFlight)" \
+          gh release edit "$TAG" --target "$GITHUB_SHA" --title "Suka Uang $VERSION (Android dan iPhone Sideload)" \
             --notes-file release-notes.md --prerelease --draft=false

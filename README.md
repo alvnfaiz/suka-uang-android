@@ -7,13 +7,19 @@ Proyek Flutter awal untuk memvalidasi build iOS. Fitur celengan, cashflow, saham
 - Jalankan `./scripts/release.ps1 -AndroidProject ../android` dari Windows setelah mengatur `SUKA_UANG_API_URL`, Android SDK, Gradle, dan login GitHub CLI. Jika Gradle tidak ada di PATH, gunakan `-Gradle` dengan path ke `gradle.bat`.
 - Skrip membangun APK Java lokal, mengunggahnya dengan SHA-256 ke draft release, lalu melakukan push ke branch `release`. Gunakan commit Flutter baru untuk rilis berikutnya dan naikkan version code APK sebelum mendistribusikan pembaruan Android. APK memakai signing debug proyek yang digunakan pada distribusi sebelumnya.
 - Hanya push ke `release` yang menjalankan Actions. GitHub memeriksa draft Android sebelum memulai runner macOS. Jika draft tidak cocok atau belum lengkap, jalankan rilis dari skrip lokal. Push branch lain, pull request, dan push tag tidak memicu build.
-- Setelah upload build iPhone ke TestFlight berhasil dan checksum APK lulus, GitHub mempublikasikan APK Android serta catatan distribusi iOS dari draft yang sama. Apple memproses build sebelum tersedia bagi penguji.
+- GitHub memeriksa checksum dan mempublikasikan APK Android serta IPA iPhone bersama-sama. IPA juga tersedia di Artifacts pada workflow run.
 
 ## Build lokal
 
 Gunakan Flutter 3.50.1. Dari direktori ini jalankan `flutter pub get`, `flutter analyze`, dan `flutter test`. Build iOS membutuhkan macOS dan Xcode. Jalankan `flutter build ios --simulator --debug --no-codesign` untuk menghasilkan `build/ios/iphonesimulator/Runner.app`.
 
-## Distribusi iPhone
+## Pasang di iPhone dari Windows
+
+Unduh `SukaUang.ipa` dari GitHub Releases atau ekstrak dari ZIP di tab Actions. Gunakan [Sideloadly](https://sideloadly.io/) atau [AltStore Classic](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) untuk menandatangani dan memasang IPA memakai Apple Account gratis. Aktifkan Developer Mode di Pengaturan → Privasi & Keamanan jika diminta. Jika iPhone meminta kepercayaan profil pengembang, buka Pengaturan → Umum → VPN & Manajemen Perangkat. Perbarui tanda tangan sebelum masa berlaku tujuh hari berakhir.
+
+## Konfigurasi TestFlight opsional
+
+Workflow rilis menggunakan sideload. Langkah berikut disimpan untuk jika TestFlight diaktifkan kembali.
 
 Gunakan akun Apple Developer Program. Daftarkan bundle ID `id.biz.afz.sukauang` dan buat aplikasi Suka Uang dengan ID tersebut di App Store Connect.
 
