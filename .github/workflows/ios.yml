@@ -2,10 +2,11 @@ name: Flutter iOS build
 
 on:
   push:
-    branches: [flutter]
+    branches: [main]
     tags: ['ios-v*']
   pull_request:
-    branches: [flutter]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,9 +15,6 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: flutter
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -45,8 +43,8 @@ jobs:
         with:
           name: SukaUang-iOS-Simulator
           path: |
-            flutter/SukaUang-iOS-Simulator.zip
-            flutter/SukaUang-iOS-Simulator.zip.sha256
+            SukaUang-iOS-Simulator.zip
+            SukaUang-iOS-Simulator.zip.sha256
           if-no-files-found: error
 
   release:

@@ -1,20 +1,16 @@
-# Suka Uang untuk Android
+# Suka Uang iOS
 
-Fondasi Flutter dan workflow iOS pada branch ini berada di [flutter/](flutter/README.md).
+Proyek Flutter awal untuk memvalidasi build iOS. Fitur celengan, cashflow, saham, dan akun belum dipindahkan dari aplikasi Android.
 
-Aplikasi Android untuk mencatat isi celengan, setoran dan pengambilan, serta progres target tabungan.
+## GitHub Actions
+
+- Push ke branch `main` atau pull request yang menargetkan branch `main` membangun aplikasi pada runner macOS. Ambil ZIP di bagian **Artifacts** pada halaman run.
+- Push tag dengan awalan `ios-v` mempublikasikan ZIP simulator dan checksum ke GitHub Releases sebagai prerelease pada repositori ini.
 
 ## Build lokal
 
-Gunakan JDK 17, Android SDK Platform 35, dan Gradle 8.9. Set `SUKA_UANG_API_URL` ke URL HTTPS dasar API, termasuk path awalan seperti `/api`.
+Gunakan Flutter 3.50.1. Dari direktori ini jalankan `flutter pub get`, `flutter analyze`, dan `flutter test`. Build iOS membutuhkan macOS dan Xcode. Jalankan `flutter build ios --simulator --debug --no-codesign` untuk menghasilkan `build/ios/iphonesimulator/Runner.app`.
 
-```powershell
-$env:SUKA_UANG_API_URL = 'https://example.com/api'
-gradle assembleDebug
-```
+## Distribusi iPhone
 
-Jalankan dari direktori proyek Android. APK debug tersedia di `app/build/outputs/apk/debug/app-debug.apk`. Build memasukkan nilai environment variable ke `BuildConfig`. Alamat server tetap dapat diketahui dari APK atau trafik aplikasi, sehingga gunakan autentikasi server untuk melindungi data.
-
-## Instalasi
-
-Unduh aset APK dari tab **Releases**. Untuk memasang sebagai pembaruan, paket yang terpasang harus memakai sertifikat penandatanganan yang kompatibel.
+Build ini untuk simulator. Untuk TestFlight, daftarkan bundle ID `id.biz.afz.sukauang` pada akun Apple Developer, siapkan signing, buat arsip iOS perangkat, lalu ekspor atau unggah melalui App Store Connect. Sertifikat dan kredensial dimasukkan melalui pengaturan akses GitHub Actions jika distribusi itu diotomasi nanti.
