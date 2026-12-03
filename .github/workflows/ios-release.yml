@@ -39,6 +39,7 @@ jobs:
 
   build:
     needs: prepare
+    environment: testflight
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -54,24 +55,16 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
-      - name: Build iOS simulator app
-        run: |
-          xcodebuild -version
-          flutter build ios --simulator --debug --no-codesign --no-pub
-      - name: Package simulator app
-        run: |
-          app=build/ios/iphonesimulator/Runner.app
-          test -x "$app/Runner"
-          ditto -c -k --sequesterRsrc --keepParent "$app" SukaUang-iOS-Simulator.zip
-          shasum -a 256 SukaUang-iOS-Simulator.zip > SukaUang-iOS-Simulator.zip.sha256
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SukaUang-iOS-Simulator
-          path: |
-            SukaUang-iOS-Simulator.zip
-            SukaUang-iOS-Simulator.zip.sha256
-          if-no-files-found: error
+      - name: Sign and upload the iPhone build to TestFlight
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          IOS_DISTRIBUTION_P12: ${{ secrets.IOS_DISTRIBUTION_P12 }}
+          IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: bash scripts/testflight.sh
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
@@ -80,9 +73,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: SukaUang-iOS-Simulator
       - name: Publish Android and iOS together
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,12 +82,10 @@ jobs:
         run: |
           gh release download "$TAG" --pattern 'SukaUang-Android.apk*'
           sha256sum -c SukaUang-Android.apk.sha256
-          sha256sum -c SukaUang-iOS-Simulator.zip.sha256
           gh release view "$TAG" --json isDraft,targetCommitish |
             jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
-          gh release upload "$TAG" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 --clobber
           gh release view "$TAG" --json body --jq .body > release-notes.md
-          printf '\n- iOS: ZIP Flutter untuk Simulator, tanpa signing iPhone.\n- Commit iOS: `%s`\n- [GitHub Actions](%s/%s/actions/runs/%s)\n' \
+          printf '\n- iOS: Build iPhone diunggah ke TestFlight. Penguji memasangnya melalui undangan TestFlight setelah pemrosesan Apple.\n- Commit iOS: `%s`\n- [GitHub Actions](%s/%s/actions/runs/%s)\n' \
             "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
-          gh release edit "$TAG" --target "$GITHUB_SHA" --title "Suka Uang $VERSION (Android dan iOS Simulator)" \
+          gh release edit "$TAG" --target "$GITHUB_SHA" --title "Suka Uang $VERSION (Android dan iOS TestFlight)" \
             --notes-file release-notes.md --prerelease --draft=false
