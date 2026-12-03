@@ -1,5 +1,7 @@
 # Suka Uang untuk Android
 
+Fondasi Flutter dan workflow iOS pada branch ini berada di [flutter/](flutter/README.md).
+
 Aplikasi Android untuk mencatat isi celengan, setoran dan pengambilan, serta progres target tabungan.
 
 ## Build lokal
