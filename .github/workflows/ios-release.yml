@@ -1,12 +1,12 @@
-name: Flutter iOS build
+name: Flutter iOS release
 
 on:
   push:
-    branches: [main]
-    tags: ['ios-v*']
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: [release]
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -15,11 +15,19 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Read release version
+        id: version
+        run: |
+          version=$(awk '/^version: / {print $2; exit}' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]
+          echo "version=${version%%+*}" >> "$GITHUB_OUTPUT"
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -48,7 +56,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ios-v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -61,9 +69,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           sha256sum -c SukaUang-iOS-Simulator.zip.sha256
-          gh release create "$TAG" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 \
-            --verify-tag --prerelease --title "Suka Uang $TAG (iOS Simulator)" \
-            --notes "Build iOS Simulator. Instalasi di iPhone memerlukan build iOS bertanda tangan dan jalur distribusi Apple."
+          tag="ios-v$VERSION"
+          title="Suka Uang $VERSION (iOS Simulator)"
+          notes=$(printf 'Build Flutter untuk iOS Simulator.\n\nCommit aset: %s\nRun: %s/%s/actions/runs/%s\n\nInstalasi di iPhone memerlukan penandatanganan Apple.\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 --clobber
+            gh release edit "$tag" --title "$title" --notes "$notes"
+          else
+            gh release create "$tag" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 \
+              --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+          fi

@@ -4,8 +4,8 @@ Proyek Flutter awal untuk memvalidasi build iOS. Fitur celengan, cashflow, saham
 
 ## GitHub Actions
 
-- Push ke branch `main` atau pull request yang menargetkan branch `main` membangun aplikasi pada runner macOS. Ambil ZIP di bagian **Artifacts** pada halaman run.
-- Push tag dengan awalan `ios-v` mempublikasikan ZIP simulator dan checksum ke GitHub Releases sebagai prerelease pada repositori ini.
+- Push ke branch `release` membangun aplikasi di runner macOS. Push ke branch lain, pull request, dan push tag tidak memicu build.
+- Setelah build dan pemeriksaan checksum berhasil, workflow membuat atau memperbarui prerelease `ios-v<versi>` berdasarkan `pubspec.yaml`. Aset ZIP dan checksum diperbarui jika versinya sama. Catatan rilis menunjukkan commit aset terbaru. Tag yang sudah ada tetap menunjuk ke commit semula.
 
 ## Build lokal
 
