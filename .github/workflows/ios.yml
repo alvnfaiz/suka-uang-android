@@ -1,0 +1,71 @@
+name: Flutter iOS build
+
+on:
+  push:
+    branches: [flutter]
+    tags: ['ios-v*']
+  pull_request:
+    branches: [flutter]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - name: Build iOS simulator app
+        run: |
+          xcodebuild -version
+          flutter build ios --simulator --debug --no-codesign --no-pub
+      - name: Package simulator app
+        run: |
+          app=build/ios/iphonesimulator/Runner.app
+          test -x "$app/Runner"
+          ditto -c -k --sequesterRsrc --keepParent "$app" SukaUang-iOS-Simulator.zip
+          shasum -a 256 SukaUang-iOS-Simulator.zip > SukaUang-iOS-Simulator.zip.sha256
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SukaUang-iOS-Simulator
+          path: |
+            flutter/SukaUang-iOS-Simulator.zip
+            flutter/SukaUang-iOS-Simulator.zip.sha256
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ios-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SukaUang-iOS-Simulator
+      - name: Publish simulator prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c SukaUang-iOS-Simulator.zip.sha256
+          gh release create "$TAG" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 \
+            --verify-tag --prerelease --title "Suka Uang $TAG (iOS Simulator)" \
+            --notes "Build iOS Simulator. Instalasi di iPhone memerlukan build iOS bertanda tangan dan jalur distribusi Apple."
