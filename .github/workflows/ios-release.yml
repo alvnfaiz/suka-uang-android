@@ -1,33 +1,51 @@
-name: Flutter iOS release
+name: Suka Uang release
 
 on:
   push:
     branches: [release]
 
-concurrency:
-  group: ios-release
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.stage.outputs.tag }}
+      version: ${{ steps.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Android APK staged by the local release script
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(awk '/^version: / {print $2; exit}' pubspec.yaml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]
+          version=${version%%+*}
+          tag="release-$version-${GITHUB_SHA:0:12}"
+          gh release view "$tag" --json isDraft,targetCommitish,assets |
+            jq -e --arg sha "$GITHUB_SHA" '
+              .isDraft and .targetCommitish == $sha and
+              ([.assets[].name] | (index("SukaUang-Android.apk") != null)
+              and (index("SukaUang-Android.apk.sha256") != null))'
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
     runs-on: macos-15
     timeout-minutes: 25
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Read release version
-        id: version
-        run: |
-          version=$(awk '/^version: / {print $2; exit}' pubspec.yaml)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]
-          echo "version=${version%%+*}" >> "$GITHUB_OUTPUT"
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -57,7 +75,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -65,21 +83,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SukaUang-iOS-Simulator
-      - name: Publish simulator prerelease
+      - name: Publish Android and iOS together
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          gh release download "$TAG" --pattern 'SukaUang-Android.apk*'
+          sha256sum -c SukaUang-Android.apk.sha256
           sha256sum -c SukaUang-iOS-Simulator.zip.sha256
-          tag="ios-v$VERSION"
-          title="Suka Uang $VERSION (iOS Simulator)"
-          notes=$(printf 'Build Flutter untuk iOS Simulator.\n\nCommit aset: %s\nRun: %s/%s/actions/runs/%s\n\nInstalasi di iPhone memerlukan penandatanganan Apple.\n' \
-            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 --clobber
-            gh release edit "$tag" --title "$title" --notes "$notes"
-          else
-            gh release create "$tag" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 \
-              --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
-          fi
+          gh release view "$TAG" --json isDraft,targetCommitish |
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release upload "$TAG" SukaUang-iOS-Simulator.zip SukaUang-iOS-Simulator.zip.sha256 --clobber
+          gh release view "$TAG" --json body --jq .body > release-notes.md
+          printf '\n- iOS: ZIP Flutter untuk Simulator, tanpa signing iPhone.\n- Commit iOS: `%s`\n- [GitHub Actions](%s/%s/actions/runs/%s)\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
+          gh release edit "$TAG" --target "$GITHUB_SHA" --title "Suka Uang $VERSION (Android dan iOS Simulator)" \
+            --notes-file release-notes.md --prerelease --draft=false

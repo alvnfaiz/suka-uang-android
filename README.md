@@ -4,8 +4,10 @@ Proyek Flutter awal untuk memvalidasi build iOS. Fitur celengan, cashflow, saham
 
 ## GitHub Actions
 
-- Push ke branch `release` membangun aplikasi di runner macOS. Push ke branch lain, pull request, dan push tag tidak memicu build.
-- Setelah build dan pemeriksaan checksum berhasil, workflow membuat atau memperbarui prerelease `ios-v<versi>` berdasarkan `pubspec.yaml`. Aset ZIP dan checksum diperbarui jika versinya sama. Catatan rilis menunjukkan commit aset terbaru. Tag yang sudah ada tetap menunjuk ke commit semula.
+- Jalankan `./scripts/release.ps1 -AndroidProject ../android` dari Windows setelah mengatur `SUKA_UANG_API_URL`, Android SDK, Gradle, dan login GitHub CLI. Jika Gradle tidak ada di PATH, gunakan `-Gradle` dengan path ke `gradle.bat`.
+- Skrip membangun APK Java lokal, mengunggahnya dengan SHA-256 ke draft release, lalu melakukan push ke branch `release`. Gunakan commit Flutter baru untuk rilis berikutnya dan naikkan version code APK sebelum mendistribusikan pembaruan Android. APK memakai signing debug proyek yang digunakan pada distribusi sebelumnya.
+- Hanya push ke `release` yang menjalankan Actions. GitHub memeriksa draft Android sebelum memulai runner macOS. Jika draft tidak cocok atau belum lengkap, jalankan rilis dari skrip lokal. Push branch lain, pull request, dan push tag tidak memicu build.
+- Setelah build iOS dan pemeriksaan kedua checksum lulus, GitHub melengkapi draft dan mempublikasikan APK Android serta ZIP iOS Simulator bersama-sama. Tiap commit rilis punya tag sendiri untuk menyimpan riwayat kedua artefak.
 
 ## Build lokal
 
